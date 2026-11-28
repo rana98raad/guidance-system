@@ -66,6 +66,20 @@
   #welcome .go:active { transform:scale(.97); }
   #welcome .foot { margin-top:14px; font-size:13px; color:#6b7b73; }
   @media (prefers-reduced-motion:reduce){ #welcome .bl, #welcome .hero { animation:none; } }
+
+  /* ===== نافذة الإرسال ===== */
+  #ov { position:fixed; inset:0; z-index:50; display:none; align-items:center; justify-content:center; padding:20px;
+    background:rgba(20,40,30,.55); }
+  #ov.on { display:flex; }
+  #ov .box { background:#fff; border-radius:20px; padding:28px 22px 22px; width:100%; max-width:340px; text-align:center;
+    box-shadow:0 12px 40px rgba(0,0,0,.25); animation:pop .35s ease both; }
+  #ov .ic { font-size:56px; line-height:1; margin-bottom:10px; }
+  #ov h3 { margin:0 0 8px; font-size:21px; color:var(--g); }
+  #ov p { margin:0 0 16px; font-size:15px; line-height:1.8; color:#44524b; }
+  #ov button { width:100%; }
+  #ov .sp { width:46px; height:46px; margin:0 auto 14px; border:5px solid #d5e8dd; border-top-color:var(--g);
+    border-radius:50%; animation:spin 1s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg) } }
 </style>
 </head>
 <body class="welcome">
@@ -108,9 +122,10 @@
   </div>
 </main>
 
+<div id="ov"><div class="box" id="ovBox"></div></div>
 <script>
 /* ===================== الإعدادات ===================== */
-const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbx5VT0zHJJqhYhUn05hsZlsHK8GneaZwCNLULJ2FrXH-TEBfwR7YGDEuxl3pDoXiQ94vQ/exec';
+const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbxfng1Bcm-dGvYERcS8MuDDn13HQl8QSsWEZIT_ODFQcCnP20hAh51FzUDWtLC2W8JB_w/exec';
 
 // أقسام المدرسة (تقدرين أيضاً تكتبين قسماً غير موجود بالقائمة)
 const DEPARTMENTS = ['أمن سيبراني', 'أجهزة طبية', 'تجاري', 'صيانة حاسبات', 'فنون'];
@@ -175,12 +190,13 @@ const STEPS = [
     F('المواد التي رسب فيها', 'text'),
     F('الموهبة', 'checks', { options: ['رياضية', 'رسم', 'خطابة وشعر', 'أخرى'], label: 'هل يمتلك موهبة' })
   ]},
-  { title: '٦) بيانات الفقدان (للطباعة)', fields: [
-    F('نوع الفقدان', 'radio', { options: ['طلاق', 'وفاة', 'استشهاد', 'أخرى'] }),
+  { title: '٦) الفقدان والملاحظات', fields: [
+    F('_hasLoss', 'radio', { options: YN, label: 'هل لدى الطالبة حالة فقدان (طلاق / وفاة / استشهاد)؟' }),
+    F('نوع الفقدان', 'radio', { options: ['طلاق', 'وفاة', 'استشهاد', 'أخرى'], showIf: ['_hasLoss', 'نعم'] }),
     F('_lossOther', 'text', { label: 'حددي نوع الفقدان', showIf: ['نوع الفقدان', 'أخرى'] }),
-    F('المستوى العلمي قبل الفقدان', 'textarea'),
-    F('المستوى العلمي بعد الفقدان', 'textarea'),
-    F('سلوك الطالب ومواظبته', 'textarea'),
+    F('المستوى العلمي قبل الفقدان', 'textarea', { showIf: ['_hasLoss', 'نعم'] }),
+    F('المستوى العلمي بعد الفقدان', 'textarea', { showIf: ['_hasLoss', 'نعم'] }),
+    F('سلوك الطالب ومواظبته', 'textarea', { showIf: ['_hasLoss', 'نعم'] }),
     F('ملاحظات المرشد التربوي', 'textarea')
   ]}
 ];
@@ -259,7 +275,8 @@ function radioVal(name) {
 
 function updateVisibility() {
   document.querySelectorAll('.field[data-ctl]').forEach(function (d) {
-    d.hidden = radioVal(d.dataset.ctl) !== d.dataset.val;
+    const parent = document.querySelector('.field[data-name="' + d.dataset.ctl + '"]');
+    d.hidden = (parent && parent.hidden) || radioVal(d.dataset.ctl) !== d.dataset.val;
   });
 }
 
@@ -314,6 +331,7 @@ function collect() {
   });
   if (data['نوع الفقدان'] === 'أخرى' && data._lossOther) data['نوع الفقدان'] = data._lossOther;
   delete data._lossOther;
+  delete data._hasLoss;
   return data;
 }
 
@@ -334,11 +352,28 @@ function compressPhoto(file, maxSide) {
   });
 }
 
+function showOv(kind, text, id) {
+  const box = document.getElementById('ovBox');
+  if (kind === 'wait') {
+    box.innerHTML = '<div class="sp"></div><h3>جاري الإرسال...</h3><p>لحظات من فضلكِ، ولا تغلقي الصفحة.</p>';
+  } else if (kind === 'ok') {
+    box.innerHTML = '<div class="ic">✅</div><h3>تم الإرسال بنجاح</h3><p>شكراً لكِ يا غالية، وصلتنا معلوماتكِ 💚' +
+      (id ? '<br>رقم الاستمارة: <b>' + esc(id) + '</b>' : '') + '</p><button class="next" onclick="location.reload()">تم</button>';
+  } else {
+    box.innerHTML = '<div class="ic">⚠️</div><h3>لم يتم الإرسال</h3><p>' + esc(text || '') +
+      '<br>تأكدي من الإنترنت وحاولي مرة ثانية.</p><button class="next" onclick="hideOv()">رجوع</button>';
+  }
+  document.getElementById('ov').classList.add('on');
+}
+function hideOv() { document.getElementById('ov').classList.remove('on'); }
+
 async function submitForm() {
   if (!validate(0)) { show(0); document.getElementById('msg').textContent = 'يرجى ملء الحقول المطلوبة (*) في الخطوة الأولى'; return; }
   const btn = document.getElementById('sendBtn');
   const msg = document.getElementById('msg');
-  btn.disabled = true; btn.textContent = 'جاري الإرسال...'; msg.textContent = '';
+  if (btn.disabled) return;
+  btn.disabled = true; msg.textContent = '';
+  showOv('wait');
   try {
     const body = collect();
     const file = document.getElementById('photo').files[0];
@@ -355,10 +390,10 @@ async function submitForm() {
     document.getElementById('nav').hidden = true;
     document.getElementById('doneId').textContent = out.id;
     document.getElementById('done').hidden = false;
-    window.scrollTo(0, 0);
+    showOv('ok', '', out.id);
   } catch (e) {
-    msg.textContent = 'تعذر الإرسال: ' + e.message + ' — حاولي مرة ثانية.';
-    btn.disabled = false; btn.textContent = 'إرسال الاستمارة';
+    showOv('err', e.message);
+    btn.disabled = false;
   }
 }
 
